@@ -1,5 +1,7 @@
+const MAX_IMAGES = window.MAX_IMAGES || 4;
+
 let chatHistory = [];
-let selectedImageBase64 = null;
+let selectedImages = [];
 let isSending = false;
 let currentAbortController = null;
 
@@ -8,6 +10,64 @@ window.cancelRequest = function () {
         currentAbortController.abort();
     }
 };
+
+function renderImagePreviews() {
+    const container = document.getElementById('imagePreviewContainer');
+    container.innerHTML = '';
+
+    if (selectedImages.length === 0) {
+        container.style.display = 'none';
+        return;
+    }
+
+    selectedImages.forEach((src, index) => {
+        const item = document.createElement('div');
+        item.className = 'image-preview-item';
+
+        const img = document.createElement('img');
+        img.src = src;
+
+        const removeBtn = document.createElement('button');
+        removeBtn.className = 'remove-image';
+        removeBtn.type = 'button';
+        removeBtn.textContent = '×';
+        removeBtn.onclick = () => removeImage(index);
+
+        item.appendChild(img);
+        item.appendChild(removeBtn);
+        container.appendChild(item);
+    });
+
+    container.style.display = 'flex';
+}
+
+function addImages(files) {
+    const imageFiles = files.filter((file) => file && file.type.startsWith('image/'));
+    if (imageFiles.length === 0) return;
+
+    const remaining = MAX_IMAGES - selectedImages.length;
+    if (remaining <= 0) {
+        alert(`이미지는 최대 ${MAX_IMAGES}장까지 첨부할 수 있습니다.`);
+        return;
+    }
+
+    let filesToAdd = imageFiles;
+    if (imageFiles.length > remaining) {
+        alert(`이미지는 최대 ${MAX_IMAGES}장까지 첨부할 수 있습니다. (추가 가능: ${remaining}장)`);
+        filesToAdd = imageFiles.slice(0, remaining);
+    }
+
+    filesToAdd.forEach((file) => {
+        const reader = new FileReader();
+        reader.onload = function (e) {
+            if (selectedImages.length < MAX_IMAGES) {
+                selectedImages.push(e.target.result);
+                renderImagePreviews();
+            }
+        };
+        reader.readAsDataURL(file);
+    });
+}
 
 window.addEventListener('DOMContentLoaded', (event) => {
     chatHistory = [];
@@ -21,43 +81,40 @@ window.addEventListener('DOMContentLoaded', (event) => {
 
     const input = document.getElementById('userInput');
 
-    // Image preview function
-    window.previewImage = function (input) {
-        const file = input.files[0];
-        if (file) {
-            const reader = new FileReader();
-            reader.onload = function (e) {
-                selectedImageBase64 = e.target.result;
-                document.getElementById('imagePreview').src = selectedImageBase64;
-                document.getElementById('imagePreviewContainer').style.display = 'block';
-            }
-            reader.readAsDataURL(file);
+    // Image preview function (supports multiple files)
+    window.previewImages = function (fileInput) {
+        if (fileInput.files && fileInput.files.length > 0) {
+            addImages(Array.from(fileInput.files));
+            fileInput.value = '';
         }
     };
 
+    // Remove single image by index
+    window.removeImage = function (index) {
+        selectedImages.splice(index, 1);
+        renderImagePreviews();
+    };
+
     // Image reset function
-    window.clearImage = function () {
-        selectedImageBase64 = null;
+    window.clearImages = function () {
+        selectedImages = [];
         document.getElementById('imageInput').value = '';
-        document.getElementById('imagePreviewContainer').style.display = 'none';
+        renderImagePreviews();
     };
 
     // Handle clipboard image paste (Ctrl+V)
     input.addEventListener('paste', function (event) {
         const items = (event.clipboardData || event.originalEvent.clipboardData).items;
+        const pastedImages = [];
         for (const item of items) {
             if (item.type.startsWith('image/')) {
-                event.preventDefault(); // Prevent default text paste
                 const file = item.getAsFile();
-                const reader = new FileReader();
-                reader.onload = function (e) {
-                    selectedImageBase64 = e.target.result;
-                    document.getElementById('imagePreview').src = selectedImageBase64;
-                    document.getElementById('imagePreviewContainer').style.display = 'block';
-                };
-                reader.readAsDataURL(file);
-                return; // Stop after processing image (prevent fallback to text paste)
+                if (file) pastedImages.push(file);
             }
+        }
+        if (pastedImages.length > 0) {
+            event.preventDefault(); // Prevent default text paste
+            addImages(pastedImages);
         }
         // Allow default behavior (text paste) if no image is present
     });
@@ -87,7 +144,7 @@ async function send() {
 
     const input = document.getElementById('userInput');
     const chatbox = document.getElementById('chatbox');
-    if (!input.value && !selectedImageBase64) return;
+    if (!input.value && selectedImages.length === 0) return;
 
     isSending = true;
     currentAbortController = new AbortController();
@@ -98,20 +155,25 @@ async function send() {
 
     try {
         const userMsg = input.value;
-        const currentImage = selectedImageBase64; // Capture current image at time of sending
+        const currentImages = [...selectedImages]; // Capture current images at time of sending
         const enableReasoning = document.getElementById('enableReasoning').checked;
 
         // Only store text in history (images are treated as one-time artifacts per user feedback)
         chatHistory.push({ "role": "user", "content": userMsg });
 
-        // UI Display (include image if present)
+        // UI Display (include images if present)
         const userMsgDiv = document.createElement('div');
         userMsgDiv.className = 'msg user';
 
-        if (currentImage) {
-            const img = document.createElement('img');
-            img.src = currentImage;
-            userMsgDiv.appendChild(img);
+        if (currentImages.length > 0) {
+            const imagesWrapper = document.createElement('div');
+            imagesWrapper.className = currentImages.length > 1 ? 'msg-images multi' : 'msg-images';
+            currentImages.forEach((src) => {
+                const img = document.createElement('img');
+                img.src = src;
+                imagesWrapper.appendChild(img);
+            });
+            userMsgDiv.appendChild(imagesWrapper);
         }
 
         if (userMsg) {
@@ -125,12 +187,12 @@ async function send() {
         const payload = {
             messages: chatHistory,
             enableReasoning: enableReasoning,
-            image: currentImage // Send image only for this turn
+            images: currentImages // Send images only for this turn
         };
 
         input.value = '';
         input.style.height = 'auto';
-        clearImage();
+        clearImages();
         chatbox.scrollTop = chatbox.scrollHeight;
 
         const response = await fetch('/ask', {
@@ -143,6 +205,14 @@ async function send() {
         const botMsgDiv = document.createElement('div');
         botMsgDiv.className = 'msg bot';
         chatbox.appendChild(botMsgDiv);
+
+        if (!response.ok) {
+            const errText = await response.text();
+            botMsgDiv.innerHTML = `<em>요청 오류: ${errText || response.status}</em>`;
+            botMsgDiv.style.color = '#ffaa00';
+            chatHistory.pop();
+            return;
+        }
 
         const reader = response.body.getReader();
         const decoder = new TextDecoder("utf-8");

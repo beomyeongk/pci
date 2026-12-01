@@ -2,7 +2,7 @@ from flask import Blueprint, request, Response, stream_with_context
 import requests
 import json
 import time
-from config import SYSTEM_PROMPT, MODEL_NAME, MAX_TOKENS, TEMPERATURE, TOP_P, TOP_K, THINKING_BUDGET, VISION_TOKEN_BUDGET, VLLM_URL
+from config import SYSTEM_PROMPT, MODEL_NAME, MAX_TOKENS, TEMPERATURE, TOP_P, TOP_K, THINKING_BUDGET, VISION_TOKEN_BUDGET, MAX_IMAGES, VLLM_URL
 
 api_bp = Blueprint('api', __name__)
 
@@ -11,20 +11,30 @@ def ask():
     data = request.json
     messages = data.get('messages', [])
     enable_reasoning = data.get('enableReasoning', True)
-    image_data = data.get('image')
+
+    images_data = data.get('images')
+    if images_data is None:
+        legacy_image = data.get('image')
+        images_data = [legacy_image] if legacy_image else []
+    elif not isinstance(images_data, list):
+        return Response("Invalid 'images' format", status=400, mimetype='text/plain')
+
+    images_data = [img for img in images_data if img]
+    if len(images_data) > MAX_IMAGES:
+        return Response(f"Too many images: maximum {MAX_IMAGES} allowed", status=400, mimetype='text/plain')
 
     # Convert messages to vLLM/OpenAI multimodal format
     server_messages = []
     for i, msg in enumerate(messages):
-        # If last message and image exists, use multimodal format
-        if i == len(messages) - 1 and image_data:
+        # If last message and images exist, use multimodal format
+        if i == len(messages) - 1 and images_data:
             text_content = msg["content"] if msg["content"] else "이미지를 분석하시오"
+            content_blocks = [{"type": "text", "text": text_content}]
+            for img_url in images_data:
+                content_blocks.append({"type": "image_url", "image_url": {"url": img_url}})
             server_messages.append({
                 "role": "user",
-                "content": [
-                    {"type": "text", "text": text_content},
-                    {"type": "image_url", "image_url": {"url": image_data}}
-                ]
+                "content": content_blocks
             })
         else:
             server_messages.append(msg)
@@ -91,7 +101,8 @@ def ask():
                     yield reasoning_chunk.replace("\n", "<br>")
 
                 # 2. Handle actual Content
-                if 'content' in delta:
+                chunk = delta.get('content')
+                if chunk:
                     if is_thinking:
                         is_thinking = False
                         yield "</span>\n\n---\n\n"
@@ -99,7 +110,6 @@ def ask():
                     if first_token_time is None:
                         first_token_time = time.time()
 
-                    chunk = delta['content']
                     full_reply += chunk
                     yield chunk
 
@@ -126,7 +136,7 @@ def ask():
         # Pass pure content to frontend for history management
         yield f"__END_OF_TURN__{json.dumps(full_reply)}"
 
-    def _batch_stream(stream_gen, max_chars=20, max_delay=0.6):
+    def _batch_stream(stream_gen, max_chars=20, max_delay=0.8):
         buffer = ""
         last_yield_time = time.time()
         

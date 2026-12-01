@@ -19,18 +19,15 @@
             <button id="cancelBtn" class="cancel-btn" onclick="cancelRequest()">요청취소 ✖</button>
         </div>
     </div>
-    <div id="imagePreviewContainer" class="image-preview-container">
-        <img id="imagePreview" src="">
-        <button class="remove-image" onclick="clearImage()">×</button>
-    </div>
+    <div id="imagePreviewContainer" class="image-preview-container"></div>
     <div class="input-area">
-        <input type="file" id="imageInput" accept="image/*" style="display:none" onchange="previewImage(this)">
+        <input type="file" id="imageInput" accept="image/*" {% if max_images > 1 %}multiple{% endif %} style="display:none" onchange="previewImages(this)">
         <div class="extra-controls">
             <label class="reasoning-toggle" title="Toggle Reasoning (Thinking)">
                 <input type="checkbox" id="enableReasoning">
                 🤔
             </label>
-            <button class="upload-btn" onclick="document.getElementById('imageInput').click()" title="이미지 첨부">🖼️
+            <button class="upload-btn" onclick="document.getElementById('imageInput').click()" title="이미지 첨부 (최대 {{ max_images }}장)">🖼️
             </button>
         </div>
         <div class="textarea-wrapper">
@@ -39,6 +36,9 @@
         </div>
     </div>
 
+    <script>
+        window.MAX_IMAGES = {{ max_images }};
+    </script>
     <script src="/static/script.js"></script>
 </body>
 

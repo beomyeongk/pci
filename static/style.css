@@ -304,33 +304,40 @@ button:hover {
 /* New styles for image preview */
 .image-preview-container {
     display: none;
+    flex-wrap: wrap;
+    gap: 12px;
+    justify-content: flex-end;
     margin-bottom: 15px;
-    position: relative;
-    width: fit-content;
     align-self: flex-end;
 }
 
-.image-preview-container img {
-    max-width: 200px;
-    max-height: 200px;
+.image-preview-item {
+    position: relative;
+    width: fit-content;
+}
+
+.image-preview-item img {
+    max-width: 120px;
+    max-height: 120px;
     border-radius: 8px;
     border: 1px solid #444;
     display: block;
+    object-fit: cover;
 }
 
 .remove-image {
     position: absolute;
-    top: -10px;
-    right: -10px;
+    top: -8px;
+    right: -8px;
     background: #ff4444;
     color: white;
     border: none;
     border-radius: 50%;
-    width: 28px;
-    height: 28px;
+    width: 24px;
+    height: 24px;
     padding: 0;
     cursor: pointer;
-    font-size: 18px;
+    font-size: 16px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -338,11 +345,28 @@ button:hover {
     z-index: 10;
 }
 
+.msg-images {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
 .msg img {
     max-width: 100%;
     border-radius: 8px;
     margin-bottom: 8px;
     display: block;
+}
+
+.msg-images img {
+    margin-bottom: 0;
+}
+
+.msg-images.multi img {
+    max-width: 200px;
+    max-height: 200px;
+    object-fit: cover;
 }
 
 /* Mobile Optimization */
