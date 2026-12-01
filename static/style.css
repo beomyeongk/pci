@@ -301,6 +301,31 @@ button:hover {
 }
 
 
+/* Recent images quick-load bar */
+.recent-images-bar {
+    display: none;
+    justify-content: flex-end;
+    margin-bottom: 8px;
+}
+
+.recent-images-btn {
+    background: #2a2a2a;
+    color: #ccc;
+    border: 1px solid #444;
+    border-radius: 16px;
+    padding: 5px 12px;
+    font-size: 0.82em;
+    font-weight: normal;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.recent-images-btn:hover {
+    background: #3a3a3a;
+    color: #fff;
+    border-color: #666;
+}
+
 /* New styles for image preview */
 .image-preview-container {
     display: none;

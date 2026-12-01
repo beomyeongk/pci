@@ -19,6 +19,9 @@
             <button id="cancelBtn" class="cancel-btn" onclick="cancelRequest()">요청취소 ✖</button>
         </div>
     </div>
+    <div id="recentImagesBar" class="recent-images-bar" style="display: none;">
+        <button id="loadRecentImagesBtn" type="button" class="recent-images-btn" onclick="loadRecentImages()">↩ 최근 이미지 불러오기</button>
+    </div>
     <div id="imagePreviewContainer" class="image-preview-container"></div>
     <div class="input-area">
         <input type="file" id="imageInput" accept="image/*" {% if max_images > 1 %}multiple{% endif %} style="display:none" onchange="previewImages(this)">

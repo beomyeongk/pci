@@ -2,6 +2,7 @@ const MAX_IMAGES = window.MAX_IMAGES || 4;
 
 let chatHistory = [];
 let selectedImages = [];
+let lastSentImages = [];
 let isSending = false;
 let currentAbortController = null;
 
@@ -11,12 +12,26 @@ window.cancelRequest = function () {
     }
 };
 
+function updateRecentImagesBar() {
+    const bar = document.getElementById('recentImagesBar');
+    const btn = document.getElementById('loadRecentImagesBtn');
+    if (!bar || !btn) return;
+
+    if (!isSending && selectedImages.length === 0 && lastSentImages.length > 0) {
+        btn.textContent = `↩ 최근 이미지 불러오기 (${lastSentImages.length}장)`;
+        bar.style.display = 'flex';
+    } else {
+        bar.style.display = 'none';
+    }
+}
+
 function renderImagePreviews() {
     const container = document.getElementById('imagePreviewContainer');
     container.innerHTML = '';
 
     if (selectedImages.length === 0) {
         container.style.display = 'none';
+        updateRecentImagesBar();
         return;
     }
 
@@ -39,6 +54,7 @@ function renderImagePreviews() {
     });
 
     container.style.display = 'flex';
+    updateRecentImagesBar();
 }
 
 function addImages(files) {
@@ -71,6 +87,8 @@ function addImages(files) {
 
 window.addEventListener('DOMContentLoaded', (event) => {
     chatHistory = [];
+    lastSentImages = [];
+    updateRecentImagesBar();
     console.log("Frontend Context Initialized");
 
     const options = {
@@ -99,6 +117,13 @@ window.addEventListener('DOMContentLoaded', (event) => {
     window.clearImages = function () {
         selectedImages = [];
         document.getElementById('imageInput').value = '';
+        renderImagePreviews();
+    };
+
+    // Load most recently sent image set into preview area
+    window.loadRecentImages = function () {
+        if (lastSentImages.length === 0) return;
+        selectedImages = lastSentImages.slice(0, MAX_IMAGES);
         renderImagePreviews();
     };
 
@@ -147,6 +172,7 @@ async function send() {
     if (!input.value && selectedImages.length === 0) return;
 
     isSending = true;
+    updateRecentImagesBar();
     currentAbortController = new AbortController();
     const sendBtn = document.querySelector('.send-btn');
     if (sendBtn) sendBtn.disabled = true;
@@ -156,6 +182,9 @@ async function send() {
     try {
         const userMsg = input.value;
         const currentImages = [...selectedImages]; // Capture current images at time of sending
+        if (currentImages.length > 0) {
+            lastSentImages = [...currentImages];
+        }
         const enableReasoning = document.getElementById('enableReasoning').checked;
 
         // Only store text in history (images are treated as one-time artifacts per user feedback)
@@ -273,5 +302,6 @@ async function send() {
         if (sendBtn) sendBtn.disabled = false;
         const cancelOverlay = document.getElementById('cancelOverlay');
         if (cancelOverlay) cancelOverlay.style.display = 'none';
+        updateRecentImagesBar();
     }
 }
