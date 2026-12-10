@@ -186,6 +186,7 @@ async function send() {
             lastSentImages = [...currentImages];
         }
         const enableReasoning = document.getElementById('enableReasoning').checked;
+        const enableSearch = document.getElementById('enableSearch').checked;
 
         // Only store text in history (images are treated as one-time artifacts per user feedback)
         chatHistory.push({ "role": "user", "content": userMsg });
@@ -216,6 +217,7 @@ async function send() {
         const payload = {
             messages: chatHistory,
             enableReasoning: enableReasoning,
+            enableSearch: enableSearch,
             images: currentImages // Send images only for this turn
         };
 
@@ -224,7 +226,7 @@ async function send() {
         clearImages();
         chatbox.scrollTop = chatbox.scrollHeight;
 
-        const response = await fetch('/ask', {
+        const response = await fetch('ask', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
@@ -272,6 +274,10 @@ async function send() {
             });
 
             botMsgDiv.innerHTML = marked.parse(displayText);
+            botMsgDiv.querySelectorAll('a').forEach((link) => {
+                link.target = '_blank';
+                link.rel = 'noopener noreferrer';
+            });
             chatbox.scrollTop = chatbox.scrollHeight;
         }
 

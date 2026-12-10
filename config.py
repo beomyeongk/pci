@@ -4,16 +4,20 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 from string import Template
 
-current_dttm = datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%dT%H:%M")
-
 # Load .env
 load_dotenv()
 
-# Load system prompt
+# Load system prompt template
 with open('.system_prompt', 'r', encoding='utf-8') as f:
-    prompt = f.read()
+    _SYSTEM_PROMPT_TEMPLATE = Template(f.read())
 
-SYSTEM_PROMPT = Template(prompt).substitute(current_dttm=current_dttm)
+
+def get_system_prompt() -> str:
+    current_dttm = datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%dT%H:%M")
+    return _SYSTEM_PROMPT_TEMPLATE.safe_substitute(current_dttm=current_dttm)
+
+
+SYSTEM_PROMPT = get_system_prompt()
 
 MODEL_NAME = os.getenv("MODEL_NAME", "/data/model/gemma-4-31B-it")
 MAX_TOKENS = int(os.getenv("MAX_TOKENS", "3600"))
@@ -34,3 +38,10 @@ if MAX_IMAGES not in VALID_MAX_IMAGES:
 
 VLLM_URL = os.getenv("VLLM_URL", "http://localhost:8000/v1/chat/completions")
 PORT = int(os.getenv("PORT", "8889"))
+
+# Web Search / Tool Calling settings
+SEARCH_MAX_RESULTS = int(os.getenv("SEARCH_MAX_RESULTS", "5"))
+SEARCH_REGION = os.getenv("SEARCH_REGION", "kr-ko")
+SEARCH_BACKEND = os.getenv("SEARCH_BACKEND", "auto")
+SEARCH_TIMEOUT = int(os.getenv("SEARCH_TIMEOUT", "10"))
+MAX_TOOL_ROUNDS = int(os.getenv("MAX_TOOL_ROUNDS", "3"))
