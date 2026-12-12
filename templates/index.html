@@ -25,6 +25,7 @@
     <div id="imagePreviewContainer" class="image-preview-container"></div>
     <div class="input-area">
         <input type="file" id="imageInput" accept="image/*" {% if max_images > 1 %}multiple{% endif %} style="display:none" onchange="previewImages(this)">
+        <input type="file" id="videoInput" accept="video/*" {% if max_videos > 1 %}multiple{% endif %} style="display:none" onchange="previewVideos(this)">
         <div class="extra-controls">
             <label class="reasoning-toggle" title="Toggle Reasoning (Thinking)">
                 <input type="checkbox" id="enableReasoning">
@@ -36,6 +37,8 @@
             </label>
             <button class="upload-btn" onclick="document.getElementById('imageInput').click()" title="이미지 첨부 (최대 {{ max_images }}장)">🖼️
             </button>
+            <button class="upload-btn" onclick="document.getElementById('videoInput').click()" title="비디오 첨부 (최대 {{ max_videos }}개, {{ max_video_mb }}MB 이하)">🎬
+            </button>
         </div>
         <div class="textarea-wrapper">
             <textarea id="userInput" placeholder="메시지를 입력하세요...&#10;(Shift+Enter로 줄바꿈)" rows="1"></textarea>
@@ -45,6 +48,8 @@
 
     <script>
         window.MAX_IMAGES = {{ max_images }};
+        window.MAX_VIDEOS = {{ max_videos }};
+        window.MAX_VIDEO_MB = {{ max_video_mb }};
     </script>
     <script src="static/script.js"></script>
 </body>

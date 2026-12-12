@@ -26,6 +26,7 @@ TOP_P = float(os.getenv("TOP_P", "0.95"))
 TOP_K = int(os.getenv("TOP_K", "64"))
 THINKING_BUDGET = int(os.getenv("THINKING_BUDGET", "200"))
 VISION_TOKEN_BUDGET = int(os.getenv("VISION_TOKEN_BUDGET", "1120"))
+VIDEO_VISION_TOKEN_BUDGET = int(os.getenv("VIDEO_VISION_TOKEN_BUDGET", "140"))
 
 VALID_MAX_IMAGES = {1, 2, 3, 4}
 _raw_max_images = os.getenv("MAX_IMAGES", "4")
@@ -35,6 +36,16 @@ except ValueError as e:
     raise ValueError(f"MAX_IMAGES must be one of 1, 2, 3, 4 (got {_raw_max_images!r})") from e
 if MAX_IMAGES not in VALID_MAX_IMAGES:
     raise ValueError(f"MAX_IMAGES must be one of 1, 2, 3, 4 (got {MAX_IMAGES})")
+
+MAX_VIDEOS = int(os.getenv("MAX_VIDEOS", "1"))
+if MAX_VIDEOS < 1:
+    raise ValueError(f"MAX_VIDEOS must be >= 1 (got {MAX_VIDEOS})")
+
+MAX_VIDEO_MB = int(os.getenv("MAX_VIDEO_MB", "30"))
+if MAX_VIDEO_MB < 1:
+    raise ValueError(f"MAX_VIDEO_MB must be >= 1 (got {MAX_VIDEO_MB})")
+
+ENABLE_VIDEO_AUDIO = os.getenv("ENABLE_VIDEO_AUDIO", "false").strip().lower() in ("1", "true", "yes", "on")
 
 VLLM_URL = os.getenv("VLLM_URL", "http://localhost:8000/v1/chat/completions")
 PORT = int(os.getenv("PORT", "8889"))

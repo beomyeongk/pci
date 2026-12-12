@@ -11,7 +11,10 @@ from config import (
     TOP_K,
     THINKING_BUDGET,
     VISION_TOKEN_BUDGET,
+    VIDEO_VISION_TOKEN_BUDGET,
     MAX_IMAGES,
+    MAX_VIDEOS,
+    ENABLE_VIDEO_AUDIO,
     VLLM_URL,
     SEARCH_MAX_RESULTS,
     SEARCH_REGION,
@@ -19,6 +22,7 @@ from config import (
     SEARCH_TIMEOUT,
     MAX_TOOL_ROUNDS,
 )
+from audio import transcribe_video_audio
 from search import WEB_SEARCH_TOOL, web_search
 
 api_bp = Blueprint('api', __name__)
@@ -70,15 +74,50 @@ def ask():
     if len(images_data) > MAX_IMAGES:
         return Response(f"Too many images: maximum {MAX_IMAGES} allowed", status=400, mimetype='text/plain')
 
-    # Convert messages to vLLM/OpenAI multimodal format
+    videos_data = data.get('videos')
+    if videos_data is None:
+        videos_data = []
+    elif not isinstance(videos_data, list):
+        return Response("Invalid 'videos' format", status=400, mimetype='text/plain')
+
+    videos_data = [vid for vid in videos_data if vid]
+    if len(videos_data) > MAX_VIDEOS:
+        return Response(f"Too many videos: maximum {MAX_VIDEOS} allowed", status=400, mimetype='text/plain')
+
+    if images_data and videos_data:
+        return Response("Cannot send both images and videos in the same request", status=400, mimetype='text/plain')
+
+    # Convert messages to OpenAI-compatible multimodal format (vLLM / llama-server)
     server_messages = []
     for i, msg in enumerate(messages):
-        # If last message and images exist, use multimodal format
-        if i == len(messages) - 1 and images_data:
-            text_content = msg["content"] if msg["content"] else "이미지를 분석하시오"
-            content_blocks = [{"type": "text", "text": text_content}]
-            for img_url in images_data:
-                content_blocks.append({"type": "image_url", "image_url": {"url": img_url}})
+        # If last message and media exist, use multimodal format
+        if i == len(messages) - 1 and (images_data or videos_data):
+            default_prompt = "비디오를 분석하시오" if videos_data else "이미지를 분석하시오"
+            text_content = msg["content"] if msg["content"] else default_prompt
+            if videos_data:
+                content_blocks = []
+                audio_transcripts = []
+                for video_url in videos_data:
+                    content_blocks.append({"type": "video_url", "video_url": {"url": video_url}})
+                    if ENABLE_VIDEO_AUDIO:
+                        transcript = transcribe_video_audio(video_url, VLLM_URL, MODEL_NAME)
+                        if transcript:
+                            audio_transcripts.append(transcript)
+                            print(f"[video_audio] transcript: {transcript}", flush=True)
+                        else:
+                            print("[video_audio] no transcript (silent/NONE/skipped)", flush=True)
+
+                if audio_transcripts:
+                    joined_audio = "\n\n".join(audio_transcripts)
+                    final_text = f"[영상 오디오 내용]\n{joined_audio}\n\n[사용자 요청]\n{text_content}"
+                else:
+                    final_text = text_content
+
+                content_blocks.append({"type": "text", "text": final_text})
+            else:
+                content_blocks = [{"type": "text", "text": text_content}]
+                for img_url in images_data:
+                    content_blocks.append({"type": "image_url", "image_url": {"url": img_url}})
             server_messages.append({
                 "role": "user",
                 "content": content_blocks
@@ -91,6 +130,8 @@ def ask():
         "content": get_system_prompt()
     }]
     server_messages = system_prompt_section + server_messages
+
+    vision_budget = VIDEO_VISION_TOKEN_BUDGET if videos_data else VISION_TOKEN_BUDGET
 
     def _build_payload(msgs, include_tools=False):
         payload = {
@@ -107,7 +148,7 @@ def ask():
             "stream": True,
             "stream_options": {"include_usage": True},
             "mm_processor_kwargs": {
-                "vision_token_budget": VISION_TOKEN_BUDGET
+                "vision_token_budget": vision_budget
             },
         }
         if include_tools:

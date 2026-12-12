@@ -291,10 +291,6 @@ button:hover {
     margin: 0;
 }
 
-.upload-btn {
-    grid-column: span 2;
-}
-
 .reasoning-toggle:hover,
 .search-toggle:hover,
 .upload-btn:hover {
@@ -368,6 +364,26 @@ button:hover {
     object-fit: cover;
 }
 
+.image-preview-item video {
+    max-width: 180px;
+    max-height: 120px;
+    border-radius: 8px;
+    border: 1px solid #444;
+    display: block;
+    background: #000;
+}
+
+.video-meta {
+    font-size: 0.72em;
+    color: #bbb;
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    margin-top: 3px;
+    text-align: center;
+}
+
 .remove-image {
     position: absolute;
     top: -8px;
@@ -410,6 +426,21 @@ button:hover {
     max-width: 200px;
     max-height: 200px;
     object-fit: cover;
+}
+
+.msg-videos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.msg-videos video {
+    max-width: 100%;
+    max-height: 320px;
+    border-radius: 8px;
+    display: block;
+    background: #000;
 }
 
 /* Mobile Optimization */

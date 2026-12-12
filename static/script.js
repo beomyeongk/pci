@@ -1,8 +1,12 @@
 const MAX_IMAGES = window.MAX_IMAGES || 4;
+const MAX_VIDEOS = window.MAX_VIDEOS || 1;
+const MAX_VIDEO_MB = window.MAX_VIDEO_MB || 30;
+const MAX_VIDEO_BYTES = MAX_VIDEO_MB * 1024 * 1024;
 
 let chatHistory = [];
 let selectedImages = [];
-let lastSentImages = [];
+let selectedVideos = [];
+let lastSentMedia = { type: null, items: [] };
 let isSending = false;
 let currentAbortController = null;
 
@@ -12,13 +16,25 @@ window.cancelRequest = function () {
     }
 };
 
+function formatFileSize(bytes) {
+    if (bytes < 1024 * 1024) {
+        return `${(bytes / 1024).toFixed(0)}KB`;
+    }
+    return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
+}
+
 function updateRecentImagesBar() {
     const bar = document.getElementById('recentImagesBar');
     const btn = document.getElementById('loadRecentImagesBtn');
     if (!bar || !btn) return;
 
-    if (!isSending && selectedImages.length === 0 && lastSentImages.length > 0) {
-        btn.textContent = `↩ 최근 이미지 불러오기 (${lastSentImages.length}장)`;
+    const hasSelection = selectedImages.length > 0 || selectedVideos.length > 0;
+    if (!isSending && !hasSelection && lastSentMedia.items.length > 0) {
+        if (lastSentMedia.type === 'video') {
+            btn.textContent = `↩ 최근 비디오 불러오기 (${lastSentMedia.items.length}개)`;
+        } else {
+            btn.textContent = `↩ 최근 이미지 불러오기 (${lastSentMedia.items.length}장)`;
+        }
         bar.style.display = 'flex';
     } else {
         bar.style.display = 'none';
@@ -29,7 +45,7 @@ function renderImagePreviews() {
     const container = document.getElementById('imagePreviewContainer');
     container.innerHTML = '';
 
-    if (selectedImages.length === 0) {
+    if (selectedImages.length === 0 && selectedVideos.length === 0) {
         container.style.display = 'none';
         updateRecentImagesBar();
         return;
@@ -53,6 +69,32 @@ function renderImagePreviews() {
         container.appendChild(item);
     });
 
+    selectedVideos.forEach((vid, index) => {
+        const item = document.createElement('div');
+        item.className = 'image-preview-item';
+
+        const video = document.createElement('video');
+        video.src = vid.dataUrl;
+        video.muted = true;
+        video.controls = true;
+        video.playsInline = true;
+
+        const meta = document.createElement('div');
+        meta.className = 'video-meta';
+        meta.textContent = vid.size ? `${vid.name} (${formatFileSize(vid.size)})` : vid.name;
+
+        const removeBtn = document.createElement('button');
+        removeBtn.className = 'remove-image';
+        removeBtn.type = 'button';
+        removeBtn.textContent = '×';
+        removeBtn.onclick = () => removeVideo(index);
+
+        item.appendChild(video);
+        item.appendChild(meta);
+        item.appendChild(removeBtn);
+        container.appendChild(item);
+    });
+
     container.style.display = 'flex';
     updateRecentImagesBar();
 }
@@ -60,6 +102,13 @@ function renderImagePreviews() {
 function addImages(files) {
     const imageFiles = files.filter((file) => file && file.type.startsWith('image/'));
     if (imageFiles.length === 0) return;
+
+    // Images and videos are mutually exclusive
+    if (selectedVideos.length > 0) {
+        selectedVideos = [];
+        const videoInput = document.getElementById('videoInput');
+        if (videoInput) videoInput.value = '';
+    }
 
     const remaining = MAX_IMAGES - selectedImages.length;
     if (remaining <= 0) {
@@ -85,9 +134,58 @@ function addImages(files) {
     });
 }
 
+function addVideos(files) {
+    const videoFiles = files.filter((file) => file && file.type.startsWith('video/'));
+    if (videoFiles.length === 0) return;
+
+    const validFiles = [];
+    for (const file of videoFiles) {
+        if (file.size > MAX_VIDEO_BYTES) {
+            alert(`비디오 파일 크기는 최대 ${MAX_VIDEO_MB}MB까지 첨부할 수 있습니다. (${file.name}: ${formatFileSize(file.size)})`);
+        } else {
+            validFiles.push(file);
+        }
+    }
+    if (validFiles.length === 0) return;
+
+    // Images and videos are mutually exclusive
+    if (selectedImages.length > 0) {
+        selectedImages = [];
+        const imageInput = document.getElementById('imageInput');
+        if (imageInput) imageInput.value = '';
+    }
+
+    const remaining = MAX_VIDEOS - selectedVideos.length;
+    if (remaining <= 0) {
+        alert(`비디오는 최대 ${MAX_VIDEOS}개까지 첨부할 수 있습니다.`);
+        return;
+    }
+
+    let filesToAdd = validFiles;
+    if (validFiles.length > remaining) {
+        alert(`비디오는 최대 ${MAX_VIDEOS}개까지 첨부할 수 있습니다. (추가 가능: ${remaining}개)`);
+        filesToAdd = validFiles.slice(0, remaining);
+    }
+
+    filesToAdd.forEach((file) => {
+        const reader = new FileReader();
+        reader.onload = function (e) {
+            if (selectedVideos.length < MAX_VIDEOS) {
+                selectedVideos.push({
+                    dataUrl: e.target.result,
+                    name: file.name || 'video',
+                    size: file.size || 0
+                });
+                renderImagePreviews();
+            }
+        };
+        reader.readAsDataURL(file);
+    });
+}
+
 window.addEventListener('DOMContentLoaded', (event) => {
     chatHistory = [];
-    lastSentImages = [];
+    lastSentMedia = { type: null, items: [] };
     updateRecentImagesBar();
     console.log("Frontend Context Initialized");
 
@@ -107,41 +205,72 @@ window.addEventListener('DOMContentLoaded', (event) => {
         }
     };
 
+    // Video preview function
+    window.previewVideos = function (fileInput) {
+        if (fileInput.files && fileInput.files.length > 0) {
+            addVideos(Array.from(fileInput.files));
+            fileInput.value = '';
+        }
+    };
+
     // Remove single image by index
     window.removeImage = function (index) {
         selectedImages.splice(index, 1);
         renderImagePreviews();
     };
 
-    // Image reset function
+    // Remove single video by index
+    window.removeVideo = function (index) {
+        selectedVideos.splice(index, 1);
+        renderImagePreviews();
+    };
+
+    // Media reset function
     window.clearImages = function () {
         selectedImages = [];
-        document.getElementById('imageInput').value = '';
+        selectedVideos = [];
+        const imageInput = document.getElementById('imageInput');
+        if (imageInput) imageInput.value = '';
+        const videoInput = document.getElementById('videoInput');
+        if (videoInput) videoInput.value = '';
         renderImagePreviews();
     };
 
-    // Load most recently sent image set into preview area
+    // Load most recently sent media set into preview area
     window.loadRecentImages = function () {
-        if (lastSentImages.length === 0) return;
-        selectedImages = lastSentImages.slice(0, MAX_IMAGES);
+        if (lastSentMedia.items.length === 0) return;
+        if (lastSentMedia.type === 'video') {
+            selectedImages = [];
+            selectedVideos = lastSentMedia.items.slice(0, MAX_VIDEOS);
+        } else {
+            selectedVideos = [];
+            selectedImages = lastSentMedia.items.slice(0, MAX_IMAGES);
+        }
         renderImagePreviews();
     };
 
-    // Handle clipboard image paste (Ctrl+V)
+    // Handle clipboard media paste (Ctrl+V)
     input.addEventListener('paste', function (event) {
         const items = (event.clipboardData || event.originalEvent.clipboardData).items;
         const pastedImages = [];
+        const pastedVideos = [];
         for (const item of items) {
             if (item.type.startsWith('image/')) {
                 const file = item.getAsFile();
                 if (file) pastedImages.push(file);
+            } else if (item.type.startsWith('video/')) {
+                const file = item.getAsFile();
+                if (file) pastedVideos.push(file);
             }
         }
         if (pastedImages.length > 0) {
-            event.preventDefault(); // Prevent default text paste
+            event.preventDefault();
             addImages(pastedImages);
+        } else if (pastedVideos.length > 0) {
+            event.preventDefault();
+            addVideos(pastedVideos);
         }
-        // Allow default behavior (text paste) if no image is present
+        // Allow default behavior (text paste) if no media is present
     });
 
     // Auto-adjust input field height
@@ -169,7 +298,7 @@ async function send() {
 
     const input = document.getElementById('userInput');
     const chatbox = document.getElementById('chatbox');
-    if (!input.value && selectedImages.length === 0) return;
+    if (!input.value && selectedImages.length === 0 && selectedVideos.length === 0) return;
 
     isSending = true;
     updateRecentImagesBar();
@@ -182,16 +311,19 @@ async function send() {
     try {
         const userMsg = input.value;
         const currentImages = [...selectedImages]; // Capture current images at time of sending
+        const currentVideos = [...selectedVideos]; // Capture current videos at time of sending
         if (currentImages.length > 0) {
-            lastSentImages = [...currentImages];
+            lastSentMedia = { type: 'image', items: [...currentImages] };
+        } else if (currentVideos.length > 0) {
+            lastSentMedia = { type: 'video', items: [...currentVideos] };
         }
         const enableReasoning = document.getElementById('enableReasoning').checked;
         const enableSearch = document.getElementById('enableSearch').checked;
 
-        // Only store text in history (images are treated as one-time artifacts per user feedback)
+        // Only store text in history (media are treated as one-time artifacts)
         chatHistory.push({ "role": "user", "content": userMsg });
 
-        // UI Display (include images if present)
+        // UI Display (include images/videos if present)
         const userMsgDiv = document.createElement('div');
         userMsgDiv.className = 'msg user';
 
@@ -206,6 +338,19 @@ async function send() {
             userMsgDiv.appendChild(imagesWrapper);
         }
 
+        if (currentVideos.length > 0) {
+            const videosWrapper = document.createElement('div');
+            videosWrapper.className = 'msg-videos';
+            currentVideos.forEach((vid) => {
+                const video = document.createElement('video');
+                video.src = vid.dataUrl;
+                video.controls = true;
+                video.playsInline = true;
+                videosWrapper.appendChild(video);
+            });
+            userMsgDiv.appendChild(videosWrapper);
+        }
+
         if (userMsg) {
             const textSpan = document.createElement('span');
             textSpan.textContent = userMsg;
@@ -218,7 +363,8 @@ async function send() {
             messages: chatHistory,
             enableReasoning: enableReasoning,
             enableSearch: enableSearch,
-            images: currentImages // Send images only for this turn
+            images: currentImages,
+            videos: currentVideos.map((v) => v.dataUrl)
         };
 
         input.value = '';
