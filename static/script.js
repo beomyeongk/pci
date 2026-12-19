@@ -3,12 +3,60 @@ const MAX_VIDEOS = window.MAX_VIDEOS || 1;
 const MAX_VIDEO_MB = window.MAX_VIDEO_MB || 30;
 const MAX_VIDEO_BYTES = MAX_VIDEO_MB * 1024 * 1024;
 
+const SCROLL_BOTTOM_THRESHOLD = 24;
+
 let chatHistory = [];
 let selectedImages = [];
 let selectedVideos = [];
 let lastSentMedia = { type: null, items: [] };
 let isSending = false;
 let currentAbortController = null;
+let isAutoScrollLocked = true;
+let hasUnreadContent = false;
+
+function isNearBottom(el) {
+    return el.scrollHeight - el.scrollTop - el.clientHeight <= SCROLL_BOTTOM_THRESHOLD;
+}
+
+function updateScrollBottomBtn() {
+    const btn = document.getElementById('scrollBottomBtn');
+    if (!btn) return;
+
+    if (!isAutoScrollLocked) {
+        if (hasUnreadContent) {
+            btn.textContent = '↓ 새 메시지';
+            btn.classList.add('has-new');
+        } else {
+            btn.textContent = '↓';
+            btn.classList.remove('has-new');
+        }
+        btn.style.display = 'flex';
+    } else {
+        btn.style.display = 'none';
+        btn.classList.remove('has-new');
+    }
+}
+
+function scrollToBottom(force = false) {
+    const chatbox = document.getElementById('chatbox');
+    if (!chatbox) return;
+
+    if (force) {
+        isAutoScrollLocked = true;
+        hasUnreadContent = false;
+        chatbox.scrollTop = chatbox.scrollHeight;
+        updateScrollBottomBtn();
+    } else if (isAutoScrollLocked) {
+        chatbox.scrollTop = chatbox.scrollHeight;
+    } else {
+        hasUnreadContent = true;
+        updateScrollBottomBtn();
+    }
+}
+
+window.scrollToBottomNow = function () {
+    scrollToBottom(true);
+};
 
 window.cancelRequest = function () {
     if (currentAbortController) {
@@ -196,6 +244,22 @@ window.addEventListener('DOMContentLoaded', (event) => {
     marked.use(markedKatex(options));
 
     const input = document.getElementById('userInput');
+    const chatbox = document.getElementById('chatbox');
+
+    if (chatbox) {
+        chatbox.addEventListener('scroll', function () {
+            if (isNearBottom(chatbox)) {
+                if (!isAutoScrollLocked || hasUnreadContent) {
+                    isAutoScrollLocked = true;
+                    hasUnreadContent = false;
+                    updateScrollBottomBtn();
+                }
+            } else if (isAutoScrollLocked) {
+                isAutoScrollLocked = false;
+                updateScrollBottomBtn();
+            }
+        });
+    }
 
     // Image preview function (supports multiple files)
     window.previewImages = function (fileInput) {
@@ -370,7 +434,7 @@ async function send() {
         input.value = '';
         input.style.height = 'auto';
         clearImages();
-        chatbox.scrollTop = chatbox.scrollHeight;
+        scrollToBottom(true);
 
         const response = await fetch('ask', {
             method: 'POST',
@@ -424,7 +488,7 @@ async function send() {
                 link.target = '_blank';
                 link.rel = 'noopener noreferrer';
             });
-            chatbox.scrollTop = chatbox.scrollHeight;
+            scrollToBottom(false);
         }
 
         // After stream completes, add the pure response to history
@@ -443,7 +507,7 @@ async function send() {
             abortMsgDiv.style.color = '#ffaa00';
             abortMsgDiv.innerHTML = '<em>요청이 취소되었습니다.</em>';
             chatbox.appendChild(abortMsgDiv);
-            chatbox.scrollTop = chatbox.scrollHeight;
+            scrollToBottom(false);
             chatHistory.pop(); // Remove the user message from history since the assistant didn't reply
         } else {
             console.error('Error in send():', e);
