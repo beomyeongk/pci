@@ -1,4 +1,5 @@
 from flask import Blueprint, request, Response, stream_with_context
+import html
 import requests
 import json
 import time
@@ -174,16 +175,16 @@ def ask():
                 if reasoning_chunk:
                     if not is_thinking:
                         is_thinking = True
-                        yield "\n\n<span style=\"font-size: 0.85em; color: #9e9e9e; line-height: 1.2; display: block;\">**Thinking:**<br>"
+                        yield "\n\n<details class=\"thinking-block\"><summary>Thinking</summary><div class=\"thinking-content\">"
 
                     state["reasoning"] += reasoning_chunk
-                    yield reasoning_chunk.replace("\n", "<br>")
+                    yield html.escape(reasoning_chunk).replace("\n", "<br>")
 
                 # 2. Handle Tool Calls streaming deltas
                 if tc_deltas:
                     if is_thinking:
                         is_thinking = False
-                        yield "</span>\n\n"
+                        yield "</div></details>\n\n"
 
                     for tc_delta in tc_deltas:
                         idx = tc_delta.get('index', 0)
@@ -207,7 +208,7 @@ def ask():
                 if chunk:
                     if is_thinking:
                         is_thinking = False
-                        yield "</span>\n\n---\n\n"
+                        yield "</div></details>\n\n"
 
                     state["content"] += chunk
                     yield chunk
@@ -218,7 +219,7 @@ def ask():
                 state["usage"] = usage
 
         if is_thinking:
-            yield "</span>\n\n"
+            yield "</div></details>\n\n"
 
         if tool_calls_map:
             state["tool_calls"] = [tool_calls_map[idx] for idx in sorted(tool_calls_map.keys())]

@@ -1,6 +1,6 @@
 {
   "payload": {
-    "max_tokens": 10000,
+    "max_tokens": 20000,
     "temperature": 1.0,
     "top_p": 0.95,
     "top_k": 64,

@@ -504,3 +504,40 @@ button:hover {
     border: 0 !important;
     top: 0 !important;
 }
+
+/* Collapsible Thinking Block */
+.thinking-block {
+    margin: 0 0 10px 0;
+    padding: 6px 10px;
+    border: 1px solid #4a4a4a;
+    border-radius: 8px;
+    background: #282828;
+    font-size: 0.85em;
+    color: #9e9e9e;
+    line-height: 1.4;
+}
+
+.thinking-block > summary {
+    cursor: pointer;
+    user-select: none;
+    font-weight: 600;
+    color: #b0b0b0;
+    outline: none;
+}
+
+.thinking-block > summary:hover {
+    color: #d0d0d0;
+}
+
+.thinking-block.thinking-streaming > summary {
+    color: #cfcfcf;
+}
+
+.thinking-block .thinking-content {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid #3c3c3c;
+    color: #9e9e9e;
+    line-height: 1.35;
+    word-break: break-word;
+}

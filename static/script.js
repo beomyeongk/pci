@@ -357,6 +357,125 @@ window.addEventListener('DOMContentLoaded', (event) => {
     });
 });
 
+function parseMessageSegments(text) {
+    const openMarker = '<details class="thinking-block"><summary>Thinking</summary><div class="thinking-content">';
+    const closeMarker = '</div></details>';
+    const segments = [];
+    let cursor = 0;
+
+    while (cursor < text.length) {
+        const openIdx = text.indexOf(openMarker, cursor);
+        if (openIdx === -1) {
+            const mdText = text.slice(cursor);
+            if (mdText.trim()) {
+                segments.push({ type: 'md', text: mdText });
+            }
+            break;
+        }
+
+        if (openIdx > cursor) {
+            const mdText = text.slice(cursor, openIdx);
+            if (mdText.trim()) {
+                segments.push({ type: 'md', text: mdText });
+            }
+        }
+
+        const contentStart = openIdx + openMarker.length;
+        const closeIdx = text.indexOf(closeMarker, contentStart);
+        if (closeIdx === -1) {
+            segments.push({
+                type: 'thinking',
+                html: text.slice(contentStart),
+                streaming: true
+            });
+            break;
+        }
+
+        segments.push({
+            type: 'thinking',
+            html: text.slice(contentStart, closeIdx),
+            streaming: false
+        });
+        cursor = closeIdx + closeMarker.length;
+    }
+
+    return segments;
+}
+
+function escapeTildesOutsideCode(text) {
+    return text.replace(/(```[\s\S]*?(?:```|$)|`[^`]*(?:`|$))|~/g, (match, code) => {
+        return code ? code : '\\~';
+    });
+}
+
+function renderBotMessage(botMsgDiv, displayText) {
+    const segments = parseMessageSegments(displayText);
+
+    segments.forEach((seg, idx) => {
+        let node = botMsgDiv.children[idx];
+
+        if (seg.type === 'thinking') {
+            if (!node || !node.classList.contains('thinking-block')) {
+                const details = document.createElement('details');
+                details.className = 'thinking-block';
+
+                const summary = document.createElement('summary');
+                summary.textContent = seg.streaming ? 'Thinking...' : 'Thinking';
+
+                const content = document.createElement('div');
+                content.className = 'thinking-content';
+
+                details.appendChild(summary);
+                details.appendChild(content);
+
+                if (node) {
+                    botMsgDiv.replaceChild(details, node);
+                } else {
+                    botMsgDiv.appendChild(details);
+                }
+                node = details;
+            }
+
+            node.classList.toggle('thinking-streaming', seg.streaming);
+            const summary = node.querySelector(':scope > summary');
+            const targetTitle = seg.streaming ? 'Thinking...' : 'Thinking';
+            if (summary && summary.textContent !== targetTitle) {
+                summary.textContent = targetTitle;
+            }
+
+            const content = node.querySelector(':scope > .thinking-content');
+            if (content && content.dataset.rawLen !== String(seg.html.length)) {
+                content.innerHTML = seg.html;
+                content.dataset.rawLen = String(seg.html.length);
+            }
+        } else {
+            if (!node || !node.classList.contains('msg-md-segment')) {
+                const div = document.createElement('div');
+                div.className = 'msg-md-segment';
+                if (node) {
+                    botMsgDiv.replaceChild(div, node);
+                } else {
+                    botMsgDiv.appendChild(div);
+                }
+                node = div;
+            }
+
+            if (node.dataset.rawText !== seg.text) {
+                node.innerHTML = marked.parse(escapeTildesOutsideCode(seg.text));
+                node.querySelectorAll('a').forEach((link) => {
+                    link.target = '_blank';
+                    link.rel = 'noopener noreferrer';
+                });
+                node.dataset.rawText = seg.text;
+            }
+        }
+    });
+
+    while (botMsgDiv.children.length > segments.length) {
+        botMsgDiv.removeChild(botMsgDiv.lastChild);
+    }
+}
+
 async function send() {
     if (isSending) return;
 
@@ -478,16 +597,8 @@ async function send() {
                 displayText = accumulatedText.split("__END_OF_TURN__")[0];
             }
 
-            // 3. Escape tildes only outside code blocks / inline code to prevent markdown parsing issues
-            displayText = displayText.replace(/(```[\s\S]*?(?:```|$)|`[^`]*(?:`|$))|~/g, (match, code) => {
-                return code ? code : '\\~';
-            });
-
-            botMsgDiv.innerHTML = marked.parse(displayText);
-            botMsgDiv.querySelectorAll('a').forEach((link) => {
-                link.target = '_blank';
-                link.rel = 'noopener noreferrer';
-            });
+            // 3. Render thinking blocks and markdown segments in-place so <details> stays clickable while streaming
+            renderBotMessage(botMsgDiv, displayText);
             scrollToBottom(false);
         }
 
