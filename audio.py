@@ -115,34 +115,39 @@ def transcribe_video_audio(
     model_name: str,
     extract_timeout: int = 30,
     request_timeout: int = 60,
+    payload_builder=None,
 ) -> str | None:
     """Extract audio from a video data URL and transcribe/summarize it via the model."""
     audio_b64 = extract_audio_from_video_data_url(video_data_url, timeout=extract_timeout)
     if not audio_b64:
         return None
 
-    payload = {
-        "model": model_name,
-        "messages": [
-            {
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": AUDIO_ANALYSIS_PROMPT},
-                    build_input_audio_block(audio_b64, "wav"),
-                ],
-            }
-        ],
-        "max_tokens": 512,
-        "temperature": 0.0,
-        "chat_template_kwargs": {
-            "enable_thinking": False,
-        },
-        "stream": False,
-    }
+    messages = [
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": AUDIO_ANALYSIS_PROMPT},
+                build_input_audio_block(audio_b64, "wav"),
+            ],
+        }
+    ]
+
+    if payload_builder is not None:
+        payload = payload_builder(messages)
+    else:
+        payload = {
+            "model": model_name,
+            "messages": messages,
+            "max_tokens": 512,
+            "temperature": 0.0,
+            "stream": False,
+        }
 
     try:
         res = requests.post(api_url, json=payload, timeout=request_timeout)
-        res.raise_for_status()
+        if not res.ok:
+            print(f"[vLLM Audio Error] status={res.status_code} body={res.text}", flush=True)
+            res.raise_for_status()
         data = res.json()
         choices = data.get("choices") or []
         if not choices:

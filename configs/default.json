@@ -1,0 +1,15 @@
+{
+  "payload": {
+    "max_tokens": 4096,
+    "temperature": 0.7,
+    "top_p": 0.95,
+    "stream": true,
+    "stream_options": {
+      "include_usage": true
+    }
+  },
+  "audio_transcription": {
+    "max_tokens": 512,
+    "temperature": 0.0
+  }
+}

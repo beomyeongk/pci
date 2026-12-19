@@ -4,14 +4,9 @@ import json
 import time
 from config import (
     get_system_prompt,
+    build_vllm_payload,
+    build_audio_payload,
     MODEL_NAME,
-    MAX_TOKENS,
-    TEMPERATURE,
-    TOP_P,
-    TOP_K,
-    THINKING_BUDGET,
-    VISION_TOKEN_BUDGET,
-    VIDEO_VISION_TOKEN_BUDGET,
     MAX_IMAGES,
     MAX_VIDEOS,
     ENABLE_VIDEO_AUDIO,
@@ -100,7 +95,12 @@ def ask():
                 for video_url in videos_data:
                     content_blocks.append({"type": "video_url", "video_url": {"url": video_url}})
                     if ENABLE_VIDEO_AUDIO:
-                        transcript = transcribe_video_audio(video_url, VLLM_URL, MODEL_NAME)
+                        transcript = transcribe_video_audio(
+                            video_url,
+                            VLLM_URL,
+                            MODEL_NAME,
+                            payload_builder=build_audio_payload,
+                        )
                         if transcript:
                             audio_transcripts.append(transcript)
                             print(f"[video_audio] transcript: {transcript}", flush=True)
@@ -131,30 +131,15 @@ def ask():
     }]
     server_messages = system_prompt_section + server_messages
 
-    vision_budget = VIDEO_VISION_TOKEN_BUDGET if videos_data else VISION_TOKEN_BUDGET
+    media_type = "video" if videos_data else ("image" if images_data else None)
 
     def _build_payload(msgs, include_tools=False):
-        payload = {
-            "model": MODEL_NAME,
-            "messages": msgs,
-            "max_tokens": MAX_TOKENS,
-            "temperature": TEMPERATURE,
-            "top_p": TOP_P,
-            "top_k": TOP_K,
-            "chat_template_kwargs": {
-                "enable_thinking": enable_reasoning,
-                "thinking_budget": THINKING_BUDGET
-            },
-            "stream": True,
-            "stream_options": {"include_usage": True},
-            "mm_processor_kwargs": {
-                "vision_token_budget": vision_budget
-            },
-        }
-        if include_tools:
-            payload["tools"] = [WEB_SEARCH_TOOL]
-            payload["tool_choice"] = "auto"
-        return payload
+        return build_vllm_payload(
+            msgs,
+            enable_reasoning=enable_reasoning,
+            media_type=media_type,
+            tools=[WEB_SEARCH_TOOL] if include_tools else None,
+        )
 
     def _stream_round(lines, state):
         is_thinking = False
@@ -178,8 +163,14 @@ def ask():
             if choices:
                 delta = choices[0].get('delta', {})
 
-                # 1. Handle Reasoning process (supports both vLLM 'reasoning' and Basalt/OpenAI 'reasoning_content')
                 reasoning_chunk = delta.get('reasoning') or delta.get('reasoning_content')
+                tc_deltas = delta.get('tool_calls')
+                chunk = delta.get('content')
+
+                if state["first_token_time"] is None and (reasoning_chunk or tc_deltas or chunk):
+                    state["first_token_time"] = time.time()
+
+                # 1. Handle Reasoning process (supports both vLLM 'reasoning' and Basalt/OpenAI 'reasoning_content')
                 if reasoning_chunk:
                     if not is_thinking:
                         is_thinking = True
@@ -189,7 +180,6 @@ def ask():
                     yield reasoning_chunk.replace("\n", "<br>")
 
                 # 2. Handle Tool Calls streaming deltas
-                tc_deltas = delta.get('tool_calls')
                 if tc_deltas:
                     if is_thinking:
                         is_thinking = False
@@ -214,14 +204,10 @@ def ask():
                             tool_calls_map[idx]["function"]["arguments"] += fn_delta['arguments']
 
                 # 3. Handle actual Content
-                chunk = delta.get('content')
                 if chunk:
                     if is_thinking:
                         is_thinking = False
                         yield "</span>\n\n---\n\n"
-
-                    if state["first_token_time"] is None:
-                        state["first_token_time"] = time.time()
 
                     state["content"] += chunk
                     yield chunk
@@ -262,7 +248,9 @@ def ask():
             }
 
             with requests.post(VLLM_URL, json=payload, stream=True) as res:
-                res.raise_for_status()
+                if not res.ok:
+                    print(f"[vLLM Error] status={res.status_code} body={res.text}", flush=True)
+                    res.raise_for_status()
                 yield from _stream_round(res.iter_lines(), state)
 
             if state["content"]:
